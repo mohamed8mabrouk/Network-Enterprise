@@ -1,0 +1,120 @@
+############ R1 (HQ) ############
+enable
+conf t
+hostname R1
+no ip domain-lookup
+ip dhcp excluded-address 192.168.10.1 192.168.10.10
+ip dhcp excluded-address 192.168.20.1 192.168.20.10
+ip dhcp pool VLAN10
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+ dns-server 8.8.8.8
+ip dhcp pool VLAN20
+ network 192.168.20.0 255.255.255.0
+ default-router 192.168.20.1
+ dns-server 8.8.8.8
+! NAT only traffic going to the Internet (not traffic to the ISP link itself),
+! so the ISP can ping the LANs and the replies are not translated.
+ip access-list extended NAT_LIST
+ deny ip 192.168.0.0 0.0.255.255 200.1.1.0 0.0.0.3
+ permit ip 192.168.0.0 0.0.255.255 any
+interface g0/0
+ ip address 200.1.1.2 255.255.255.252
+ ip nat outside
+ no shutdown
+interface g0/1
+ ip address 10.0.12.1 255.255.255.252
+ ip nat inside
+ no shutdown
+interface g0/2
+ no shutdown
+interface g0/2.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+ ip nat inside
+interface g0/2.20
+ encapsulation dot1Q 20
+ ip address 192.168.20.1 255.255.255.0
+ ip nat inside
+router ospf 1
+ router-id 1.1.1.1
+ passive-interface g0/2.10
+ passive-interface g0/2.20
+ network 10.0.12.0 0.0.0.3 area 0
+ network 192.168.10.0 0.0.0.255 area 0
+ network 192.168.20.0 0.0.0.255 area 0
+ default-information originate
+ip route 0.0.0.0 0.0.0.0 200.1.1.1
+ip nat inside source list NAT_LIST interface g0/0 overload
+end
+wr
+
+############ R2 (Branch) ############
+enable
+conf t
+hostname R2
+no ip domain-lookup
+ip dhcp excluded-address 192.168.30.1 192.168.30.10
+ip dhcp pool BRANCH
+ network 192.168.30.0 255.255.255.0
+ default-router 192.168.30.1
+ dns-server 8.8.8.8
+interface g0/0
+ ip address 192.168.30.1 255.255.255.0
+ no shutdown
+interface g0/1
+ ip address 10.0.12.2 255.255.255.252
+ no shutdown
+router ospf 1
+ router-id 2.2.2.2
+ passive-interface g0/0
+ network 10.0.12.0 0.0.0.3 area 0
+ network 192.168.30.0 0.0.0.255 area 0
+end
+wr
+
+############ ISP ############
+enable
+conf t
+hostname ISP
+interface g0/0
+ ip address 200.1.1.1 255.255.255.252
+ no shutdown
+interface loopback0
+ ip address 8.8.8.8 255.255.255.255
+! return routes so the ISP can reach the private networks
+ip route 10.0.12.0 255.255.255.252 200.1.1.2
+ip route 192.168.0.0 255.255.0.0 200.1.1.2
+end
+wr
+
+############ SW1 ############
+enable
+conf t
+hostname SW1
+vlan 10
+ name SALES
+vlan 20
+ name IT
+interface f0/1
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+interface f0/2
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+interface g0/1
+ switchport mode trunk
+end
+wr
+
+############ SW2 ############
+enable
+conf t
+hostname SW2
+end
+wr
+
+############ PCs ############
+PC1, PC2, PC3 -> Desktop > IP Configuration > DHCP
